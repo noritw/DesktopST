@@ -104,3 +104,16 @@ describe('每週步數', () => {
     expect(weekStats({}, '2026-11-29').days[0].day).toBe('2026-11-23')
   })
 })
+
+describe('refreshItem', () => {
+  it('清掉休息時間，價格介於開箱與應急拿出之間', async () => {
+    const { refreshItem, POINT_COSTS } = await import('../../../src/core/walk/points')
+    expect(POINT_COSTS.refreshItem).toBeGreaterThan(POINT_COSTS.openBox)
+    expect(POINT_COSTS.refreshItem).toBeLessThan(POINT_COSTS.summonItem)
+    const c = { items: [{ id: 'a', lastBattleAt: 123 }, { id: 'b' }] } as never
+    const next = refreshItem(c, 'a')!
+    expect((next as { items: { lastBattleAt?: number }[] }).items[0].lastBattleAt).toBeUndefined()
+    expect(refreshItem(c, 'b')).toBeNull()
+    expect(refreshItem(c, 'x')).toBeNull()
+  })
+})

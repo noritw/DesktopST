@@ -25,7 +25,7 @@ import { type JourneyMapId, type WalkCollection } from '@core/walk/items'
 import { BATTLE_REWARDS, POINT_COSTS } from '@core/walk/points'
 import { ITEM_RARITIES } from '@core/walk/items'
 import { newId } from '../../runtime/id'
-import { loadPoints, summonWalkItem } from '../../runtime/walkPoints'
+import { loadPoints, refreshWalkItem, summonWalkItem } from '../../runtime/walkPoints'
 import type { StorageAdapter } from '@core/adapters'
 import { getStandaloneSession } from '../../runtime/sessionHolder'
 import {
@@ -269,6 +269,17 @@ export function BattleView({
           ui.toast(`拿出了「${r.item.name}」`)
           setPicking(await loadCollection(storage))
           return r.item.id
+        }}
+        refreshCost={POINT_COSTS.refreshItem}
+        onRefresh={async (itemId) => {
+          const r = await refreshWalkItem(storage, itemId)
+          setPoints((await loadPoints(storage)).balance)
+          if (!r.ok) {
+            ui.toast(r.reason === 'no_points' ? `點數不夠，要 ${POINT_COSTS.refreshItem.toLocaleString()} 點` : '這件現在不用休息了，點數已退回', 'error')
+            return false
+          }
+          setPicking(await loadCollection(storage))
+          return true
         }}
         onBack={() => setPicking(null)}
         onStart={(ids) =>

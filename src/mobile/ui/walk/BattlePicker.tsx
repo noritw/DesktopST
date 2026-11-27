@@ -27,6 +27,8 @@ export function BattlePicker({
   points,
   summonCost,
   onSummon,
+  refreshCost,
+  onRefresh,
   onStart,
   onBack
 }: {
@@ -39,6 +41,9 @@ export function BattlePicker({
   summonCost: number
   /** 花點數拿出一件；成功回新物品 id */
   onSummon: (approach: Approach) => Promise<string | null>
+  refreshCost: number
+  /** 花點數讓休息中的物品馬上回來；成功回 true */
+  onRefresh: (itemId: string) => Promise<boolean>
   onStart: (ids: string[]) => void
   onBack: () => void
 }): JSX.Element {
@@ -47,6 +52,7 @@ export function BattlePicker({
   const [now, setNow] = useState(() => Date.now())
   const [summoning, setSummoning] = useState<Approach | null>(null)
   const [summonOpen, setSummonOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState<string | null>(null)
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000)
     return () => clearInterval(t)
@@ -67,6 +73,33 @@ export function BattlePicker({
   const row = (i: WalkItem, rests: boolean): JSX.Element => {
     const on = picked.includes(i.id)
     const a = approachOfItem(i)
+    if (rests) {
+      const short = points === null || points < refreshCost
+      return (
+        <div key={i.id} className="flex items-center gap-3 rounded-[18px] border-2 border-transparent bg-[var(--bg)] px-3 py-2 text-[var(--text)]">
+          <img src={APPROACH_ICONS[a]} alt="" className="h-9 w-9 shrink-0 opacity-55" />
+          <span className="min-w-0 flex-1 opacity-70">
+            <span className="block text-[15px] leading-snug">{i.name}</span>
+            <span className="block text-[12px] text-[var(--text-sub)]">{restText(i.lastBattleAt, now)}</span>
+          </span>
+          <button
+            type="button"
+            disabled={busy || refreshing !== null || short}
+            onClick={() => {
+              setRefreshing(i.id)
+              void onRefresh(i.id)
+                .then((ok) => {
+                  if (ok) setChosen((cur) => (cur.length < HAND_SIZE ? [...cur, i.id] : cur))
+                })
+                .finally(() => setRefreshing(null))
+            }}
+            className="shrink-0 rounded-full bg-[var(--mint)] px-3 py-1.5 text-[12px] disabled:opacity-45"
+          >
+            {refreshing === i.id ? '叫回中…' : `${refreshCost.toLocaleString()} 點叫回`}
+          </button>
+        </div>
+      )
+    }
     return (
       <button
         key={i.id}

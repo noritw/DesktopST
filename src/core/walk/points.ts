@@ -13,6 +13,8 @@ export const POINT_COSTS = {
   openBox: 500,
   /** 過招時直接拿出一件指定做法的道具 */
   summonItem: 1000,
+  /** 讓一件休息中的物品馬上回來（比拿新的貴、比直接拿出指定做法的便宜） */
+  refreshItem: 750,
   /** 主動在附近找一個箱子 */
   findBox: 1500,
   /** 主動引來一個對手 */
@@ -143,6 +145,13 @@ export function summonItem(
       discovered: { ...c.discovered, [t.id]: c.discovered[t.id] ?? ctx.now }
     }
   }
+}
+
+/** 讓一件休息中的物品馬上能出場：清掉上次出場時間。沒這件或本來就能出場回 `null`。 */
+export function refreshItem(c: WalkCollection, itemId: string): WalkCollection | null {
+  const target = c.items.find((i) => i.id === itemId)
+  if (!target || !target.lastBattleAt) return null
+  return { ...c, items: c.items.map((i) => (i.id === itemId ? { ...i, lastBattleAt: undefined } : i)) }
 }
 
 // ── 每週步數 ─────────────────────────────────────────

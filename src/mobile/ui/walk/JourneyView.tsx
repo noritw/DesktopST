@@ -488,8 +488,12 @@ export function JourneyView(): JSX.Element {
                   type="button"
                   aria-pressed={on}
                   onClick={() => {
+                    if (on) {
+                      setChoosingMap(false)
+                      return
+                    }
                     setChoosingMap(false)
-                    void change((c) => ({ ...c, map: id }))
+                    void change((c) => ({ ...c, map: id, items: c.items.filter((i) => i.status !== 'unopened') }))
                   }}
                   className={`overflow-hidden rounded-[20px] border-[3px] bg-[var(--bg)] text-[14px] text-[var(--text)] ${
                     on ? 'border-[var(--mint2)] font-bold' : 'border-transparent'
@@ -585,7 +589,20 @@ export function JourneyView(): JSX.Element {
             <button
               type="button"
               disabled={!!focusId || !!pickup}
-              onClick={() => setChoosingMap(true)}
+              onClick={() => {
+                void (async () => {
+                  const boxes = col.items.filter((i) => i.status === 'unopened').length
+                  if (boxes > 0) {
+                    const ok = await ui.confirm({
+                      title: '換地圖',
+                      message: `路上還有 ${boxes} 個沒打開的箱子。換到別張地圖，這些箱子會留在原地、不會跟著走。確定要換嗎？`,
+                      confirmLabel: '去選地圖'
+                    })
+                    if (!ok) return
+                  }
+                  setChoosingMap(true)
+                })()
+              }}
               className="absolute right-3 top-2 z-[600] rounded-full bg-[#FFFDF4] px-4 py-2.5 text-[13px] font-medium text-[#3D5A52]"
             >
               換地圖

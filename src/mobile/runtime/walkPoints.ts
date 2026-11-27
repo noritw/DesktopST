@@ -1,7 +1,7 @@
 import type { StorageAdapter } from '@core/adapters'
 import { MIN_ITEMS, tryAppear, type Approach, type BattleStore } from '@core/walk/battle'
 import type { JourneyMapId, WalkItem } from '@core/walk/items'
-import { BATTLE_REWARDS, POINT_COSTS, earnPoints, makeDrop, rewardBattle, spendPoints, summonItem, type PointUse, type PointsState } from '@core/walk/points'
+import { BATTLE_REWARDS, POINT_COSTS, earnPoints, makeDrop, refreshItem, rewardBattle, spendPoints, summonItem, type PointUse, type PointsState } from '@core/walk/points'
 import { loadWalkState, localDay, updateWalkState } from './walk'
 import { loadCollection, updateCollection } from './walkItems'
 import { updateBattles } from './walkBattle'
@@ -116,6 +116,29 @@ export async function summonWalkItem(
     return { ok: false, reason: 'failed' }
   }
   return { ok: true, item: made }
+}
+
+/** 花點數讓一件休息中的物品馬上回來。 */
+export async function refreshWalkItem(
+  storage: StorageAdapter,
+  itemId: string
+): Promise<{ ok: true } | { ok: false; reason: 'no_points' | 'failed' }> {
+  if (!(await spend(storage, 'refreshItem'))) return { ok: false, reason: 'no_points' }
+  let done = false
+  try {
+    await updateCollection(storage, (c) => {
+      const next = refreshItem(c, itemId)
+      done = next !== null
+      return next ?? c
+    })
+  } catch (e) {
+    console.warn('[Walk] 讓物品回來失敗:', e)
+  }
+  if (!done) {
+    await refund(storage, 'refreshItem').catch(() => {})
+    return { ok: false, reason: 'failed' }
+  }
+  return { ok: true }
 }
 
 /**
