@@ -34,7 +34,7 @@ describe('Claude 輔助呼叫關閉思考', () => {
   })
 
   it('其他型號不送（會 400）', () => {
-    for (const m of ['claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2']) {
+    for (const m of ['claude-haiku-4-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-fable-5-2']) {
       expect(claudeUtilityThinkingParams(m)).toEqual({})
     }
   })

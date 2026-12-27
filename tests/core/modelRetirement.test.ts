@@ -82,15 +82,21 @@ describe('到期自動換', () => {
   it('沒在用的供應商安靜換掉', () => {
     const l = llm({ provider: 'claude', model: 'claude-haiku-4-5', models: { claude: 'claude-haiku-4-5', openai: 'o3' } })
     expect(applyRetiredModels(l, at('2026-12-11'))).toBe(true)
-    expect(l.models).toEqual({ claude: 'claude-haiku-4-5', openai: 'gpt-6.1-sol' })
+    expect(l.models).toEqual({ claude: 'claude-haiku-4-5', openai: 'gpt-6.2-sol' })
     expect(l.model).toBe('claude-haiku-4-5')
     expect(switchedNoticeText(l)).toBeNull()
   })
   it('官方沒確定日期的只通知不換', () => {
+    const l = llm({ provider: 'gemini', models: { gemini: 'gemini-3.1-flash-lite' } })
+    expect(applyRetiredModels(l, at('2027-06-01'))).toBe(false)
+    expect(pendingRetirementNotices(l, at('2027-06-01'))[0].autoSwitch).toBe(false)
+    expect(isModelRetired('gemini', 'gemini-3.1-flash-lite', at('2027-06-01'))).toBe(false)
+  })
+  it('gpt-4o 別名 2027-01-14 起自動換', () => {
     const l = llm({ models: { openai: 'gpt-4o' } })
-    expect(applyRetiredModels(l, at('2027-03-01'))).toBe(false)
-    expect(pendingRetirementNotices(l, at('2027-03-01'))[0].autoSwitch).toBe(false)
-    expect(isModelRetired('openai', 'gpt-4o', at('2027-03-01'))).toBe(false)
+    expect(applyRetiredModels(l, at('2027-01-13'))).toBe(false)
+    expect(applyRetiredModels(l, at('2027-01-14'))).toBe(true)
+    expect(l.models?.openai).toBe('gpt-6-luna')
   })
   it('不會改到 DEFAULT_SETTINGS', () => {
     const l = llm({ model: 'gpt-5-nano', models: undefined })
@@ -108,7 +114,7 @@ describe('GPT 關思考', () => {
         { status: 200, headers: { 'content-type': 'application/json' } })
     } } } as any
     const character = { id: 'c', name: 'C' } as any
-    for (const m of ['gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol']) {
+    for (const m of ['gpt-6-luna', 'gpt-6-sol', 'gpt-6.3-astra']) {
       const s: AppSettings = { ...DEFAULT_SETTINGS, llm: llm({ apiKeys: { openai: 't' }, models: { openai: m }, utilityEnabled: true, utilityModels: { openai: m } }) }
       await chatWithLLM({ settings: s, character, messages: [] } as any, deps)
       await chatWithLLM({ settings: applyUtilitySettings(s), character, messages: [] } as any, deps)

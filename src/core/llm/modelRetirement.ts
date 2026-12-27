@@ -23,14 +23,14 @@ interface ModelRetirement {
 }
 
 /**
- * 來源（2026-11-24 逐條核對）：
+ * 來源（2026-12-28 逐條核對）：
  * https://developers.openai.com/api/docs/deprecations
  * https://aistudio.google.com/docs/deprecations
  * Claude 與 Grok 目前清單內的型號都沒有公告停用日。
  */
 export const MODEL_RETIREMENTS: ModelRetirement[] = [
   {
-    provider: 'openai', date: '2026-12-11', replacement: 'gpt-6.1-sol', autoSwitch: true,
+    provider: 'openai', date: '2026-12-11', replacement: 'gpt-6.2-sol', autoSwitch: true,
     ids: ['gpt-5', 'gpt-5-2025-08-07', 'gpt-5-pro', 'gpt-5-pro-2025-10-06', 'o3', 'o3-2025-04-16', 'o3-pro', 'o3-pro-2025-06-10']
   },
   {
@@ -43,20 +43,23 @@ export const MODEL_RETIREMENTS: ModelRetirement[] = [
   },
   {
     provider: 'openai', date: '2027-01-14', replacement: 'gpt-6-luna', autoSwitch: true,
-    ids: ['gpt-4o-2024-08-06', 'gpt-4o-2024-11-20', 'gpt-4o-mini-2024-07-18', 'gpt-4.1-2025-04-14', 'gpt-4.1-mini-2025-04-14']
-  },
-  {
-    // 官方這幾列只寫了帶日期的快照，沒提別名
-    provider: 'openai', date: '2027-01-14', replacement: 'gpt-6-luna', autoSwitch: false,
-    ids: ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini']
+    ids: [
+      'gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-11-20', 'gpt-4o-mini', 'gpt-4o-mini-2024-07-18',
+      'gpt-4.1', 'gpt-4.1-2025-04-14', 'gpt-4.1-mini', 'gpt-4.1-mini-2025-04-14'
+    ]
   },
   {
     provider: 'openai', date: '2027-04-01', replacement: 'gpt-6-luna', autoSwitch: true,
     ids: ['gpt-5.4-nano', 'gpt-5.4-nano-2026-03-17']
   },
   {
-    provider: 'openai', date: '2027-04-01', replacement: 'gpt-6-sol', autoSwitch: true,
+    provider: 'openai', date: '2027-04-01', replacement: 'gpt-6.2-sol', autoSwitch: true,
     ids: ['gpt-5.1', 'gpt-5.1-2025-11-13']
+  },
+  {
+    // 官方已把請求轉送到 Carbon（同價），新專案則不能再呼叫
+    provider: 'gemini', date: '2026-12-15', replacement: 'gemini-4-carbon', autoSwitch: true,
+    ids: ['gemini-4-argon']
   },
   {
     // Google 給的是「最早可能日期」

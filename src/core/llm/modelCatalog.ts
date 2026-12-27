@@ -26,10 +26,11 @@ import { isModelRetired } from './modelRetirement'
  */
 
 /** 模型清單與價格的人工同步日期（依各家官方定價頁） */
-export const MODEL_DATA_UPDATED = '2026-11-24'
+export const MODEL_DATA_UPDATED = '2026-12-28'
 
 /** 建議值：與官方目錄同步手動維護，或以帳戶可用的 `GET https://api.openai.com/v1/models` 為準 */
 export const OPENAI_MODELS = [
+  'gpt-6.3-astra',
   'gpt-6.2-astra', 'gpt-6.2-sol',
   'gpt-6.1-sol', 'gpt-6.1-terra',
   'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna',
@@ -38,19 +39,19 @@ export const OPENAI_MODELS = [
   'gpt-5.4', 'gpt-5.4-pro', 'gpt-5.4-mini', 'gpt-5.4-nano',
   'gpt-5.2', 'gpt-5.2-pro', 'gpt-5.1',
   // 有停用日的型號登記在 modelRetirement.ts，到期會自動從這份清單消失
-  'gpt-5', 'gpt-5-pro', 'gpt-5-mini', 'gpt-5-nano',
   'gpt-4.1', 'gpt-4.1-mini',
-  'gpt-4o', 'gpt-4o-mini',
-  'o3', 'o3-pro'
+  'gpt-4o', 'gpt-4o-mini'
 ].filter(m => !isModelRetired('openai', m))
 
 export const CLAUDE_MODELS = [
   'claude-fable-5-2',
   'claude-fable-5-1',
   'claude-fable-5',
+  'claude-opus-5-6',
   'claude-opus-5-5',
   'claude-opus-5',
   'claude-opus-4-8',
+  'claude-sonnet-5-6',
   'claude-sonnet-5-5',
   'claude-sonnet-5',
   'claude-opus-4-7',
@@ -69,7 +70,7 @@ export const CLAUDE_MODELS = [
 export const GEMINI_MODELS = [
   'gemini-4-neon',
   'gemini-4-carbon',
-  'gemini-4-argon',
+  'gemini-helium',
   'gemini-4-hydrogen',
   'gemini-3.8-flash',
   'gemini-3.6-flash',
@@ -130,6 +131,7 @@ export const LOCAL_ENDPOINT_PRESETS: Array<{ label: string; url: string }> = [
 export const MODEL_PRICES: Record<string, [number, number]> = {
   // OpenAI
   // OpenAI 一律以 ≤272K 輸入的 Standard 價計
+  'gpt-6.3-astra': [8, 40],
   'gpt-6.2-astra': [8, 40],
   'gpt-6.2-sol': [2, 10],
   'gpt-6.1-sol': [2, 10],
@@ -167,10 +169,12 @@ export const MODEL_PRICES: Record<string, [number, number]> = {
   'claude-fable-5-2': [8, 40],
   'claude-fable-5-1': [10, 50],
   'claude-fable-5': [10, 50],
-  // claude-opus-5-5：思考無法關閉、不接受強制 tool_choice（本 app 兩者都沒送，不受影響）
+  // claude-opus-5-6／5-5：思考無法關閉、不接受強制 tool_choice（本 app 兩者都沒送，不受影響）
+  'claude-opus-5-6': [4, 20],
   'claude-opus-5-5': [4, 20],
   'claude-opus-5': [5, 25],
   'claude-opus-4-8': [5, 25],
+  'claude-sonnet-5-6': [2, 10],
   'claude-sonnet-5-5': [2, 10],
   // claude-sonnet-5：$2/$10 原是到 2026-08-31 的導入價，官方已宣布不調回 $3/$15
   'claude-sonnet-5': [2, 10],
@@ -185,19 +189,20 @@ export const MODEL_PRICES: Record<string, [number, number]> = {
   'gemini-4-neon': [3, 15],
   'gemini-4-carbon': [4, 20],
   'gemini-4-argon': [4, 20],
+  'gemini-helium': [1.5, 7.5],
   'gemini-4-hydrogen': [1.5, 7.5],
-  // 3.8／3.7／3.6 Flash 的 $0.75/$3.75 是官方標示「至 2026-12-31 有效」的價格，
-  // 2027-01-01 之後可能調回 $1.5/$7.5，屆時要回來對一次
-  'gemini-3.8-flash': [0.75, 3.75],
-  'gemini-3.7-flash': [0.75, 3.75],
-  'gemini-3.6-flash': [0.75, 3.75],
-  'gemini-3.5-flash': [1.5, 9],
+  // 3.8／3.7／3.6 Flash：優惠價 $0.75/$3.75 只到 2026-12-31，2027-01-01 起 $1.5/$7.5，直接列新價
+  // 3.7 Flash 現由官方轉送 3.8、3.5 Flash 轉送 3.6、2.5 Pro 轉送 3.8，價格照轉送後的型號列
+  'gemini-3.8-flash': [1.5, 7.5],
+  'gemini-3.7-flash': [1.5, 7.5],
+  'gemini-3.6-flash': [1.5, 7.5],
+  'gemini-3.5-flash': [1.5, 7.5],
   'gemini-3.5-flash-lite': [0.3, 2.5],
   'gemini-3.1-flash-lite': [0.25, 1.5],
   'gemini-3.1-pro-preview': [2, 12],
   'gemini-2.5-flash': [0.3, 2.5],
   'gemini-2.5-flash-lite': [0.1, 0.4],
-  'gemini-2.5-pro': [1.25, 10],
+  'gemini-2.5-pro': [1.5, 7.5],
   // xAI Grok
   // xAI 200K 以上長 prompt 另有翻倍價，此處一律以 <200K 計
   'grok-4.7': [2, 6],

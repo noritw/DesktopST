@@ -43,7 +43,7 @@ function imageToClaudePart(imgRef: string): ClaudeContentBlock {
 /**
  * 輔助呼叫時關掉思考。Haiku 5.5 預設開思考，會把情緒分類那種 20 tokens 的預算吃光、正文回空字串。
  *
- * **刻意只列 Haiku 5.5**：Fable 5.x／Opus 5.5／Sonnet 5.5 收到 `disabled` 會直接 400，
+ * **刻意只列 Haiku 5.5**：Fable 5.x／Opus 5.5／5.6／Sonnet 5.5／5.6 收到 `disabled` 會直接 400，
  * 舊型號則本來就不會自動思考。
  */
 export function claudeUtilityThinkingParams(model: string): { thinking?: { type: 'disabled' } } {
