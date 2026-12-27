@@ -55,6 +55,8 @@ public class ReminderPlugin extends Plugin {
     e.body = call.getString("body", "");
     e.wakeMode = call.getString("wakeMode", "always");
     e.inactiveBehavior = call.getString("inactiveBehavior", "skip");
+    Long repeat = call.getLong("repeatEveryMs");
+    e.repeatEveryMs = repeat == null ? 0L : Math.max(0L, repeat);
 
     store.put(e);
     ReminderScheduler.schedule(getContext(), e);
@@ -98,10 +100,15 @@ public class ReminderPlugin extends Plugin {
 
   @PluginMethod
   public void cancelAll(PluginCall call) {
+    /*
+     * 提醒清單一變就整批重排，但重複型（陪伴同行早晚通知）不歸提醒管，
+     * 清掉的話使用者改一則提醒，早晚通知就再也不響了。它們用 cancel(id) 個別取消。
+     */
     for (ReminderAlarmStore.Entry e : store.all()) {
+      if (e.repeatEveryMs > 0) continue;
       ReminderScheduler.cancel(getContext(), e.id);
+      store.remove(e.id);
     }
-    store.clear();
     call.resolve();
   }
 

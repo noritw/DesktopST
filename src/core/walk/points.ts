@@ -22,6 +22,15 @@ export const POINT_COSTS = {
 } as const
 export type PointUse = keyof typeof POINT_COSTS
 
+/** 丟掉一件物品的補償：丟五件剛好換一次「附近找箱子」 */
+export const DISCARD_REFUND = POINT_COSTS.findBox / 5
+/** 還沒開的箱子丟掉（含換地圖被清掉）：給少一點，免得撿到就丟比開來用划算 */
+export const DISCARD_REFUND_UNOPENED = 100
+
+export function discardRefund(item: { status: 'unopened' | 'kept' }): number {
+  return item.status === 'unopened' ? DISCARD_REFUND_UNOPENED : DISCARD_REFUND
+}
+
 export const BATTLE_REWARDS: Record<BattleOutcome, { points: number; box: ItemRarity | null }> = {
   perfect: { points: 1500, box: 'uncommon' },
   win: { points: 800, box: 'common' },

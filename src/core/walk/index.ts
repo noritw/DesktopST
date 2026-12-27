@@ -15,6 +15,7 @@ import {
   type ItemProgress
 } from './items'
 import { defaultPoints, earnPoints, normalizePoints, type PointsState } from './points'
+import { DEFAULT_WALK_NOTIFY, normalizeNotifySlot, type WalkNotifySlot } from './notify'
 
 export interface WalkSettings {
   enabled: boolean
@@ -28,6 +29,10 @@ export interface WalkSettings {
   minStepsToSpeak: number
   minIntervalMinutes: number
   maxPerDay: number
+  /** 早安通知：天氣＋適不適合出門。開著時今日初次問候不講（§7.4） */
+  morningNotify: WalkNotifySlot
+  /** 晚安通知：今日步數與寶物結算 */
+  eveningNotify: WalkNotifySlot
 }
 
 export interface WalkState {
@@ -47,6 +52,8 @@ export interface WalkState {
   pendingDrops: ItemDrop[]
   /** 步數點數（`points.ts`）：跟步數同一次寫入，才不會重複入帳 */
   points: PointsState
+  /** 早晚通知各自最後講過的當地日期，前景與 headless 兩條路不重講 */
+  notifiedDay: { morning?: string; evening?: string }
 }
 
 export const DEFAULT_STRIDE_METERS = 0.7
@@ -64,7 +71,9 @@ export function defaultWalkSettings(): WalkSettings {
     includeWeather: true,
     minStepsToSpeak: 1500,
     minIntervalMinutes: 120,
-    maxPerDay: 3
+    maxPerDay: 3,
+    morningNotify: { ...DEFAULT_WALK_NOTIFY.morning },
+    eveningNotify: { ...DEFAULT_WALK_NOTIFY.evening }
   }
 }
 
@@ -80,7 +89,8 @@ export function defaultWalkState(): WalkState {
     recentThemes: [],
     itemProgress: defaultItemProgress(),
     pendingDrops: [],
-    points: defaultPoints()
+    points: defaultPoints(),
+    notifiedDay: {}
   }
 }
 
@@ -116,7 +126,9 @@ export function normalizeWalkSettings(raw: unknown): WalkSettings {
     includeWeather: bool(raw.includeWeather, d.includeWeather),
     minStepsToSpeak: inRange(raw.minStepsToSpeak, 0, 100_000) ?? d.minStepsToSpeak,
     minIntervalMinutes: inRange(raw.minIntervalMinutes, 0, 1440) ?? d.minIntervalMinutes,
-    maxPerDay: inRange(raw.maxPerDay, 0, 100) ?? d.maxPerDay
+    maxPerDay: inRange(raw.maxPerDay, 0, 100) ?? d.maxPerDay,
+    morningNotify: normalizeNotifySlot(raw.morningNotify, d.morningNotify),
+    eveningNotify: normalizeNotifySlot(raw.eveningNotify, d.eveningNotify)
   }
 }
 
@@ -142,7 +154,13 @@ export function normalizeWalkState(raw: unknown): WalkState {
       : [],
     itemProgress: normalizeItemProgress(raw.itemProgress),
     pendingDrops: normalizeDrops(raw.pendingDrops),
-    points: normalizePoints(raw.points)
+    points: normalizePoints(raw.points),
+    notifiedDay: isObject(raw.notifiedDay)
+      ? {
+          morning: typeof raw.notifiedDay.morning === 'string' ? raw.notifiedDay.morning : undefined,
+          evening: typeof raw.notifiedDay.evening === 'string' ? raw.notifiedDay.evening : undefined
+        }
+      : {}
   }
 }
 

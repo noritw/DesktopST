@@ -31,6 +31,8 @@ export interface NativeAlarmSpec {
   body: string
   wakeMode?: 'always' | 'screen_on_only'
   inactiveBehavior?: 'skip' | 'notify_on_unlock'
+  /** 大於 0＝原生每隔這麼久自己重排（陪伴同行早晚通知）；提醒一律不設 */
+  repeatEveryMs?: number
 }
 
 /** {@link notifyNative} 送給原生外掛的參數。 */

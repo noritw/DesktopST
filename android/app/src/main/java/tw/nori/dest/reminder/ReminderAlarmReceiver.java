@@ -49,7 +49,7 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
         store.put(entry);
         Log.i(TAG, "螢幕暗著，押後等亮屏補發: " + id);
       } else {
-        store.remove(id);
+        ReminderScheduler.afterFired(context, id);
         Log.i(TAG, "螢幕暗著，略過: " + id);
       }
       return;
@@ -82,7 +82,7 @@ public class ReminderAlarmReceiver extends BroadcastReceiver {
       Log.w(TAG, "前景服務起不來，退回快取台詞: " + e.getMessage());
     }
 
-    store.remove(id);
+    ReminderScheduler.afterFired(context, id);
     notifyFromCache(context, id, entry);
   }
 

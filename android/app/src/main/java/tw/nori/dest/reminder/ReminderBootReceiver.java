@@ -37,7 +37,11 @@ public class ReminderBootReceiver extends BroadcastReceiver {
     int restored = 0;
 
     for (ReminderAlarmStore.Entry e : entries) {
-      if (e.triggerAtMs <= now) {
+      if (e.triggerAtMs <= now && e.repeatEveryMs > 0) {
+        // 每日重複的（陪伴同行早晚通知）：錯過的這次不補，直接排下一輪
+        ReminderScheduler.rollForward(e, now);
+        store.put(e);
+      } else if (e.triggerAtMs <= now) {
         /*
          * 關機期間錯過的：不補發。
          * 「早上八點該吃藥」在中午開機時跳出來只會造成混亂，

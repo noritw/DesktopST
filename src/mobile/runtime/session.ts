@@ -1,3 +1,6 @@
+import { WALK_NOTIFY_IDS, walkNotifyKindOf, type WalkNotifyKind } from '@core/walk/notify'
+import { armWalkNotifyAlarms, armWalkNotifyTimers, morningNotifyReplacesGreeting, runWalkNotify, type WalkNotifyResult } from './walkNotify'
+import { notifyNative } from '../adapters/nativeAlarms'
 import { SECRET_PREFIX, type PlatformAdapters } from '@core/adapters'
 import { hydrateSettings, toPersistedSettings } from '@core/store/settings'
 import { applySceneSettings } from '@core/scene/apply'
@@ -104,10 +107,11 @@ import { isConversationTooRecent } from '@core/greeting'
 import { getPlainCurrentWeather } from '@core/weather'
 import { removeWalkCharacter } from '@core/walk'
 import type { JourneyMapId } from '@core/walk/items'
-import { revealWalkItem, collectWalkDrops, simulateWalkSteps, type RevealResult } from './walkItems'
+import { revealWalkItem, keepAllWalkItems, collectWalkDrops, simulateWalkSteps, type RevealResult } from './walkItems'
 import { FOE_MAX_RESPONSE_TOKENS } from '@core/walk/foes'
 import { countOpenedBox, writeFoes, type WriteFoesResult } from './walkBattle'
-import { canAfford, findBox, rewardWalkBattle, spend, type PointActionResult } from './walkPoints'
+import { canAfford, findBox, loadPoints, rewardWalkBattle, spend, spendMany, type PointActionResult } from './walkPoints'
+import { POINT_COSTS } from '@core/walk/points'
 import type { BattleOutcome } from '@core/walk/battle'
 import { loadWalkSettings, speakWalk, syncWalk, updateWalkState, type WalkSpeakResult } from './walk'
 import { readWalkDays, writeWalkWidget } from './walkBridge'
@@ -289,6 +293,7 @@ export class StandaloneSession {
       }
     )
     updateReminders(this.reminders)
+    void this.armWalkNotify().catch((e) => console.warn('[Walk] 排早晚通知失敗:', e))
 
     if (!this.activeConversation) {
       await this.createConversation('聊天')
@@ -2365,6 +2370,20 @@ export class StandaloneSession {
     await this.collectWalkItems()
   }
 
+  /** 一鍵收下所有箱子：不呼叫 AI，點數照扣，故事等點開那件再補。 */
+  keepAllWalkItems(map?: JourneyMapId): ReturnType<typeof keepAllWalkItems> {
+    const storage = this.adapters.storage
+    return keepAllWalkItems({
+      storage,
+      map,
+      affordable: async () => Math.floor((await loadPoints(storage)).balance / POINT_COSTS.openBox),
+      charge: async (n) => {
+        await spendMany(storage, 'openBox', n)
+      },
+      onEach: () => countOpenedBox(storage)
+    })
+  }
+
   /** 揭曉一件道具。發現者已被刪除時，由目前在場角色代講。 */
   revealWalkItem(itemId: string, map?: JourneyMapId): Promise<RevealResult> {
     return revealWalkItem({
@@ -2474,6 +2493,48 @@ export class StandaloneSession {
     })
   }
 
+  /**
+   * 陪伴同行早晚通知（`walkNotify.ts`）：註冊原生鬧鐘＋App 活著時的 JS 計時器。
+   * 開機、改設定後都要叫；headless 不叫（那一趟不該排東西）。
+   */
+  async armWalkNotify(): Promise<void> {
+    await armWalkNotifyAlarms(this.adapters.storage)
+    await armWalkNotifyTimers(this.adapters.storage, async (kind) => {
+      const r = await this.runWalkNotifyNow(kind)
+      if (!r.spoke) return
+      await notifyNative({
+        id: WALK_NOTIFY_IDS[kind],
+        title: r.title,
+        body: r.body,
+        summaryText: '陪伴同行',
+        avatarBase64: await this.resolveAvatarBase64(r.characterId).catch(() => undefined)
+      })
+      // 原生那顆晚 15 秒響；推到明天，免得 headless 白跑一趟
+      await armWalkNotifyAlarms(this.adapters.storage)
+    })
+  }
+
+  /** 早晚通知的生成，前景計時器與 headless 共用。 */
+  private async runWalkNotifyNow(kind: WalkNotifyKind, nativeSteps?: number): Promise<WalkNotifyResult> {
+    const companions = this.getState().presentCharacters.map((c) => ({ id: c.id, name: c.name, muted: !!c.muted }))
+    const result = await runWalkNotify(kind, {
+      storage: this.adapters.storage,
+      companions,
+      nativeSteps,
+      getWeather: async () => {
+        const w = await getPlainCurrentWeather(this.settings, { http: this.adapters.http })
+        return w ? { ...w, kind: 'current' } : null
+      },
+      speak: async (id, prompt) => {
+        const r = await speakWalkTogether(this.proactiveSpeakDeps(), id, prompt)
+        if (!r) return null
+        return { title: r.characterName, body: r.text, characterId: r.characterId }
+      }
+    })
+    if (result.spoke) this.refreshWidget()
+    return result
+  }
+
   /** 陪伴同行設定頁讀寫用。 */
   get walkStorage(): PlatformAdapters['storage'] {
     return this.adapters.storage
@@ -2534,7 +2595,12 @@ export class StandaloneSession {
         }
       })
 
-      if (!weatherResult.spoke && (await shouldTriggerMorningBriefingNow(this.adapters, this.settings))) {
+      if (
+        !weatherResult.spoke &&
+        // 陪伴同行的早安通知開著時由它道早安，今日問候不講（walk-together-design §7.4）
+        !(await morningNotifyReplacesGreeting(this.adapters.storage).catch(() => false)) &&
+        (await shouldTriggerMorningBriefingNow(this.adapters, this.settings))
+      ) {
         await triggerMorningBriefing({
           adapters: this.adapters,
           settings: this.settings,
@@ -2606,7 +2672,8 @@ export class StandaloneSession {
   async runReminderHeadless(
     reminderId: string,
     screenOn: boolean,
-    occurrenceAtMs = 0
+    occurrenceAtMs = 0,
+    nativeSteps?: number
   ): Promise<{
     notify: boolean
     title?: string
@@ -2615,6 +2682,20 @@ export class StandaloneSession {
     avatarBase64?: string
     reason: string
   }> {
+    // 陪伴同行早晚通知借用提醒的原生鬧鐘，但不是使用者的提醒
+    const walkKind = walkNotifyKindOf(reminderId)
+    if (walkKind) {
+      const r = await this.runWalkNotifyNow(walkKind, nativeSteps)
+      if (!r.spoke) return { notify: false, reason: `walk-${r.reason}` }
+      return {
+        notify: true,
+        title: r.title,
+        body: r.body,
+        summaryText: '陪伴同行',
+        avatarBase64: await this.resolveAvatarBase64(r.characterId).catch(() => undefined),
+        reason: `walk-${walkKind}`
+      }
+    }
     const reminder = this.reminders.find((r) => r.id === reminderId)
     if (!reminder) return { notify: false, reason: 'not-found' }
     if (!reminder.enabled) return { notify: false, reason: 'disabled' }

@@ -65,9 +65,34 @@ export function WalkView(): JSX.Element {
     try {
       await saveWalkSettings(session.walkStorage, next)
       await session.refreshWalkWidget()
+      // 開關模組或改早晚通知時都要重排鬧鐘
+      await session.armWalkNotify()
     } catch {
       toast('設定失敗', 'error')
     }
+  }
+
+  const notifyRow = (label: string, key: 'morningNotify' | 'eveningNotify'): JSX.Element => {
+    const slot = settings[key]
+    return (
+      <div className="space-y-1.5">
+        <ToggleRow label={label} checked={slot.enabled} onChange={(v) => void save({ [key]: { ...slot, enabled: v } })} />
+        {slot.enabled && (
+          <div className="flex items-center gap-2 pl-1">
+            <span className={SUB}>時間</span>
+            <input
+              type="time"
+              aria-label={`${label}的時間`}
+              value={slot.time}
+              onChange={(e) => {
+                if (/^\d{2}:\d{2}$/.test(e.target.value)) void save({ [key]: { ...slot, time: e.target.value } })
+              }}
+              className={INPUT}
+            />
+          </div>
+        )}
+      </div>
+    )
   }
 
   const run = async (fn: () => Promise<void>): Promise<void> => {
@@ -220,6 +245,14 @@ export function WalkView(): JSX.Element {
                 <button type="button" className="px-2 py-1.5 text-[13px] text-[var(--text-sub)]" onClick={() => void save({ heightPromptDone: true })}>略過</button>
               )}
             </div>
+          </div>
+
+          <div className={CARD}>
+            <p className="text-sm font-medium text-[var(--text)]">每日通知</p>
+            <p className={SUB}>時間到了角色會跳通知找你，App 沒開也會。每則會用到一次 AI。</p>
+            {notifyRow('早安：今天天氣、適不適合出門', 'morningNotify')}
+            {notifyRow('晚安：今天的步數和找到的東西', 'eveningNotify')}
+            {settings.morningNotify.enabled && <p className={SUB}>早安開著時，改由它道早安，不另外講「今日問候」。</p>}
           </div>
 
           <div className={CARD}>

@@ -6,7 +6,6 @@ import {
   JOURNEY_MAPS,
   JOURNEY_MAP_IDS,
   buildItemTalkMessage,
-  discardItem,
   findItemKind,
   useItem as applyItemUse,
   journeyMapFor,
@@ -27,8 +26,8 @@ import { lastWidgetSteps } from '../../runtime/walkBridge'
 import { loadCollection, updateCollection, type RevealResult } from '../../runtime/walkItems'
 import { openJourney, simulateJourney, stayInJourney } from '../../runtime/walkJourney'
 import { forceEncounter, syncBattles } from '../../runtime/walkBattle'
-import { addTestPoints, lureFoe, markPointsSeen } from '../../runtime/walkPoints'
-import { POINT_COSTS, defaultPoints, weekStats, type PointsState } from '@core/walk/points'
+import { addTestPoints, discardForPoints, lureFoe, switchMapForPoints, markPointsSeen } from '../../runtime/walkPoints'
+import { POINT_COSTS, discardRefund, defaultPoints, weekStats, type PointsState } from '@core/walk/points'
 import { PointsPill, WeekPanel } from './StepsPoints'
 import { useAppStore } from '../stores/appStore'
 import { useUiStore } from '../stores/uiStore'
@@ -150,6 +149,10 @@ export function JourneyView(): JSX.Element {
   const [test, setTest] = useState(false)
   /** 剛用出來的那件，才播動畫並捲到籤語 */
   const [justUsed, setJustUsed] = useState<string | null>(null)
+  /** 一鍵收下後的結算 */
+  const [summary, setSummary] = useState<{ kept: WalkItem[]; left: number } | null>(null)
+  const [keeping, setKeeping] = useState(false)
+  const [telling, setTelling] = useState(false)
   const [choosingMap, setChoosingMap] = useState(false)
   const [slots, setSlots] = useState<Slots>([])
   /** 正跳到面前的箱子 */
@@ -385,13 +388,18 @@ export function JourneyView(): JSX.Element {
   const discard = async (item: WalkItem): Promise<void> => {
     const ok = await ui.confirm({
       title: '丟掉這件物品',
-      message: '丟掉就找不回來了。已經聊過的對話會留著。',
+      message: `丟掉就找不回來了，會換成 ${discardRefund(item)} 點。已經聊過的對話會留著。`,
       confirmLabel: '丟掉',
       destructive: true
     })
     if (!ok) return
     setOpenId(null)
-    await change((c) => discardItem(c, item.id))
+    try {
+      setCol(await discardForPoints(session.walkStorage, item.id))
+    } catch {
+      ui.toast('儲存失敗', 'error')
+    }
+    await reload()
   }
 
   const use = async (item: WalkItem): Promise<void> => {
@@ -402,6 +410,62 @@ export function JourneyView(): JSX.Element {
   const talk = (item: WalkItem): void => {
     ui.popAll()
     void useAppStore.getState().send({ content: buildItemTalkMessage(item) })
+  }
+
+  const keepEverything = async (): Promise<void> => {
+    setKeeping(true)
+    try {
+      const r = await session.keepAllWalkItems(map)
+      setSlots([])
+      await reload()
+      setSummary(r)
+    } catch (e) {
+      console.warn('[Walk] 一鍵收下失敗:', e)
+      ui.toast('收下失敗，箱子還在', 'error')
+    } finally {
+      setKeeping(false)
+    }
+  }
+
+  const tellStory = async (item: WalkItem): Promise<void> => {
+    setTelling(true)
+    try {
+      const r = await session.revealWalkItem(item.id, map)
+      if (!r.ok) ui.toast(FAIL_TEXT[r.reason], 'error')
+      await reload()
+    } finally {
+      setTelling(false)
+    }
+  }
+
+  // ── 一鍵收下的結算 ──
+  if (summary) {
+    const rare = summary.kept.filter((i) => findItemKind(i.kindId)?.rarity !== 'common')
+    const plain = summary.kept.length - rare.length
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-2">
+        <div className="anim-pop-in flex flex-col items-center gap-3 rounded-[24px] bg-[var(--bg)] px-5 py-6 text-center text-[var(--text)]">
+          <p className="text-[22px] font-bold">收下了 {summary.kept.length} 件</p>
+          <p className="text-[14px] text-[var(--text-sub)]">共用掉 {(summary.kept.length * POINT_COSTS.openBox).toLocaleString()} 點</p>
+          {rare.length > 0 && (
+            <div className="grid w-full grid-cols-3 gap-2">
+              {rare.map((i) => (
+                <button key={i.id} type="button" className="flex flex-col items-center gap-1 rounded-[16px] bg-[var(--surface)] p-2" onClick={() => { setSummary(null); setOpenId(i.id) }}>
+                  <ItemIcon item={i} size={52} />
+                  <span className="text-[12px] leading-snug">{i.name}</span>
+                  <span className="text-[11px] text-[var(--text-sub)]">{ITEM_RARITIES[findItemKind(i.kindId)!.rarity].label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {plain > 0 && <p className="text-[14px]">{rare.length > 0 ? `另外還有 ${plain} 件尋常的物品` : `${plain} 件尋常的物品`}，都收進道具欄了</p>}
+          {summary.left > 0 && <p className="text-[13px]">點數不夠，還有 {summary.left} 個箱子留在路上</p>}
+          <p className="text-[13px] text-[var(--text-sub)]">想聽故事的話，點開那件物品，再請角色說</p>
+        </div>
+        <button type="button" className={PRIMARY} onClick={() => setSummary(null)}>好</button>
+        <button type="button" className={SECONDARY} onClick={() => { setSummary(null); setTab('bag') }}>去道具欄看看</button>
+      </div>
+    )
   }
 
   // ── 道具卡 ──
@@ -415,7 +479,13 @@ export function JourneyView(): JSX.Element {
           <p className="text-[24px] font-bold leading-snug">{open.name}</p>
           <KindTags item={open} />
           <RestNote at={open.lastBattleAt} />
-          <p className="w-full text-left text-[16px] leading-[1.8]">{open.story}</p>
+          {open.storyPending ? (
+            <button type="button" className={SECONDARY} disabled={telling} onClick={() => void tellStory(open)}>
+              {telling ? `${open.finderName}正在想…` : `請${open.finderName}說說這件的故事`}
+            </button>
+          ) : (
+            <p className="w-full text-left text-[16px] leading-[1.8]">{open.story}</p>
+          )}
           {open.look && (
             <div className="w-full rounded-[16px] bg-[var(--surface)] px-4 py-3 text-left">
               <p className="text-[12px] text-[var(--text-sub)]">說明</p>
@@ -493,7 +563,9 @@ export function JourneyView(): JSX.Element {
                       return
                     }
                     setChoosingMap(false)
-                    void change((c) => ({ ...c, map: id, items: c.items.filter((i) => i.status !== 'unopened') }))
+                    void switchMapForPoints(session.walkStorage, id)
+                      .then(setCol, () => ui.toast('儲存失敗', 'error'))
+                      .then(reload)
                   }}
                   className={`overflow-hidden rounded-[20px] border-[3px] bg-[var(--bg)] text-[14px] text-[var(--text)] ${
                     on ? 'border-[var(--mint2)] font-bold' : 'border-transparent'
@@ -676,7 +748,7 @@ export function JourneyView(): JSX.Element {
                 <p className="text-[17px] font-medium">
                   {revealing ? (
                     <span role="status">
-                      {focus.finderName}正在想怎麼跟你說
+                      {focus.finderName}正在研究中…
                       <span className="journey-dots" aria-hidden="true"><span /><span /><span /></span>
                     </span>
                   ) : drawn
@@ -684,6 +756,7 @@ export function JourneyView(): JSX.Element {
                       : `${focus.finderName}找到了什麼寶物？`}
                 </p>
                 {drawn && <KindTags item={focus} />}
+                {focus.bundle && <p className="text-[13px]">回歸禮包：這幾天沒開的 {focus.bundle} 個箱子合成這一個</p>}
                 {!revealing && (
                   <button type="button" className={PRIMARY} disabled={points.balance < POINT_COSTS.openBox} onClick={() => void reveal(focus)}>
                     {drawn ? '再試一次' : '打開看看'}・{POINT_COSTS.openBox} 點
@@ -700,6 +773,16 @@ export function JourneyView(): JSX.Element {
             <p className="pt-2 text-center text-[14px] text-[var(--text)]">
               {waiting.length === 0 ? (syncing > 0 ? '正在看路上有什麼' : '路上還沒有物品，走走看吧') : `路上有 ${waiting.length} 個物品`}
             </p>
+          )}
+          {!focus && waiting.length >= 2 && (
+            <button
+              type="button"
+              className={`${PRIMARY} mt-2`}
+              disabled={keeping || !!pickup || points.balance < POINT_COSTS.openBox}
+              onClick={() => void keepEverything()}
+            >
+              {keeping ? '收下中…' : `全部收下・每件 ${POINT_COSTS.openBox} 點`}
+            </button>
           )}
           {!focus && ahead > 0 && slots.every((id) => !id) && (
             <button type="button" className={`${PRIMARY} mt-2`} onClick={() => setSlots(fillSlots([], waiting.map((w) => w.id), order()))}>

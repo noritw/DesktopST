@@ -80,7 +80,21 @@ public class ReminderForegroundService extends Service {
     }
 
     startForegroundCompat();
-    startHeadless(reminderId, screenOn, occurrenceAtMs);
+    if ("walk-evening".equals(reminderId)) {
+      /*
+       * 晚安結算要今天的步數，但 headless WebView 裡沒有 Health Connect 外掛，
+       * 所以原生先讀好放進網址。讀取會卡執行緒，不可以在主執行緒做。
+       */
+      final String id = reminderId;
+      new Thread(() -> {
+        long steps = tw.nori.dest.walk.WalkSteps.readTodayBlocking(this);
+        main.post(() -> {
+          if (!finished) startHeadless(id, screenOn, occurrenceAtMs, steps);
+        });
+      }).start();
+    } else {
+      startHeadless(reminderId, screenOn, occurrenceAtMs, -1L);
+    }
 
     timeout = () -> {
       Log.w(TAG, "headless 逾時，改用快取台詞: " + reminderId);
@@ -121,7 +135,7 @@ public class ReminderForegroundService extends Service {
     }
   }
 
-  private void startHeadless(String id, boolean screenOn, long occurrenceAtMs) {
+  private void startHeadless(String id, boolean screenOn, long occurrenceAtMs, long nativeSteps) {
     bridge = new HeadlessBridge(this, new HeadlessBridge.Callback() {
       @Override
       public void onComplete(String resultJson) {
@@ -157,7 +171,8 @@ public class ReminderForegroundService extends Service {
       "&screenOn=" +
       (screenOn ? "1" : "0") +
       "&occurrenceAt=" +
-      occurrenceAtMs;
+      occurrenceAtMs +
+      (nativeSteps >= 0 ? "&nativeSteps=" + nativeSteps : "");
     Log.i(TAG, "headless 啟動: " + id);
     webView.loadUrl(url);
   }
@@ -213,8 +228,8 @@ public class ReminderForegroundService extends Service {
     if (finished) return;
     finished = true;
     if (timeout != null) main.removeCallbacks(timeout);
-    // 響過就把紀錄清掉，下一輪由 JS 在前景重排
-    if (reminderId != null) new ReminderAlarmStore(this).remove(reminderId);
+    // 響過就把紀錄清掉，下一輪由 JS 在前景重排；每日重複的（陪伴同行）由原生自己排下一輪
+    if (reminderId != null) ReminderScheduler.afterFired(this, reminderId);
     destroyWebView();
     stopForeground(true);
     stopSelf();

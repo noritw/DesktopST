@@ -13,6 +13,7 @@ import {
   type WalkItem
 } from '@core/walk/items'
 import { liveMoveGuide, prepareReveal } from '@core/walk/treasureDraw'
+import { fillStory, keepAll, mergeBacklog } from '@core/walk/batch'
 import { loadWalkState, localDay, updateWalkState } from './walk'
 import { walkItemsKey } from './walkKeys'
 
@@ -53,7 +54,8 @@ export async function collectWalkDrops(
   if (pendingDrops.length === 0) return { weatherDone: Promise.resolve() }
   const today = localDay(now)
   const known = new Set((await loadCollection(storage)).seen)
-  await updateCollection(storage, (c) => addDrops(c, pendingDrops))
+  // 久沒開的箱子在這裡合成禮包；今天的不動
+  await updateCollection(storage, (c) => mergeBacklog(addDrops(c, pendingDrops), today))
   const moved = new Set(pendingDrops.map((d) => d.id))
   await updateWalkState(storage, (s) => ({ ...s, pendingDrops: s.pendingDrops.filter((d) => !moved.has(d.id)) }))
   const fresh = new Set(pendingDrops.filter((d) => d.day === today && !known.has(d.id)).map((d) => d.id))
@@ -126,11 +128,12 @@ async function doReveal<C extends { name: string }>(deps: RevealDeps<C>): Promis
   const before = await updateCollection(deps.storage, (c) => prepareReveal(c, deps.itemId, deps.map))
   const item = before.items.find((i) => i.id === deps.itemId)
   if (!item) return { ok: false, reason: 'not_found' }
-  if (item.name) return { ok: true, item }
+  const storyOnly = !!item.name && !!item.storyPending
+  if (item.name && !storyOnly) return { ok: true, item }
   if (!deps.hasApiKey) return { ok: false, reason: 'no_key' }
   const character = deps.findCharacter(item.finderId)
   if (!character) return { ok: false, reason: 'no_character' }
-  if (deps.pay && !(await deps.pay.check())) return { ok: false, reason: 'no_points' }
+  if (!storyOnly && deps.pay && !(await deps.pay.check())) return { ok: false, reason: 'no_points' }
 
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), deps.timeoutMs ?? 60_000)
@@ -139,6 +142,12 @@ async function doReveal<C extends { name: string }>(deps: RevealDeps<C>): Promis
     const text = parseItemReply(await deps.generate(character, prompt, abort.signal), item.look ? item.treasureName : undefined)
     if (text?.move?.startsWith(character.name)) text.move = text.move.slice(character.name.length)
     if (!text) return { ok: false, reason: 'failed' }
+    if (storyOnly) {
+      // 一鍵收下時已經付過點數、算過開箱，這裡只補故事
+      const c = await updateCollection(deps.storage, (cur) => fillStory(cur, item.id, text))
+      const done = c.items.find((i) => i.id === item.id)
+      return done ? { ok: true, item: done } : { ok: false, reason: 'not_found' }
+    }
     const c = await updateCollection(deps.storage, (cur) => applyGenerated(cur, item.id, text, Date.now()))
     const done = c.items.find((i) => i.id === item.id)
     if (done) await deps.pay?.charge().catch((e) => console.warn('[Walk] 扣點失敗:', e))
@@ -150,4 +159,32 @@ async function doReveal<C extends { name: string }>(deps: RevealDeps<C>): Promis
   } finally {
     clearTimeout(timer)
   }
+}
+
+export interface KeepAllDeps {
+  storage: StorageAdapter
+  map?: JourneyMapId
+  /** 點數夠付幾件 */
+  affordable: () => Promise<number>
+  /** 收下後一次扣掉 n 件的點數 */
+  charge: (n: number) => Promise<void>
+  /** 每收下一件呼叫一次（過招出現的計數） */
+  onEach?: () => Promise<void>
+  now?: number
+}
+
+/** 一鍵收下所有還沒開的箱子，不呼叫 AI。回傳收下的物品，稀有的排前面。 */
+export async function keepAllWalkItems(deps: KeepAllDeps): Promise<{ kept: WalkItem[]; left: number }> {
+  const limit = await deps.affordable()
+  let kept: string[] = []
+  const c = await updateCollection(deps.storage, (cur) => {
+    const ids = cur.items.filter((i) => i.status === 'unopened').map((i) => i.id)
+    const r = keepAll(cur, ids, deps.map, deps.now ?? Date.now(), limit)
+    kept = r.kept
+    return r.collection
+  })
+  if (kept.length > 0) await deps.charge(kept.length).catch((e) => console.warn('[Walk] 扣點失敗:', e))
+  for (let k = 0; k < kept.length; k++) await deps.onEach?.().catch(() => {})
+  const byId = new Map(c.items.map((i) => [i.id, i]))
+  return { kept: kept.map((id) => byId.get(id)!), left: c.items.filter((i) => i.status === 'unopened').length }
 }

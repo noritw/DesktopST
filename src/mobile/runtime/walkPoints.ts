@@ -1,7 +1,7 @@
 import type { StorageAdapter } from '@core/adapters'
 import { MIN_ITEMS, tryAppear, type Approach, type BattleStore } from '@core/walk/battle'
-import type { JourneyMapId, WalkItem } from '@core/walk/items'
-import { BATTLE_REWARDS, POINT_COSTS, earnPoints, makeDrop, refreshItem, rewardBattle, spendPoints, summonItem, type PointUse, type PointsState } from '@core/walk/points'
+import { discardItem, type JourneyMapId, type WalkCollection, type WalkItem } from '@core/walk/items'
+import { BATTLE_REWARDS, discardRefund, POINT_COSTS, earnPoints, makeDrop, refreshItem, rewardBattle, spendPoints, summonItem, type PointUse, type PointsState } from '@core/walk/points'
 import { loadWalkState, localDay, updateWalkState } from './walk'
 import { loadCollection, updateCollection } from './walkItems'
 import { updateBattles } from './walkBattle'
@@ -32,6 +32,16 @@ export async function spend(storage: StorageAdapter, use: PointUse): Promise<boo
     return points ? { ...s, points } : s
   })
   return ok
+}
+
+/** 一次扣 n 件同樣用途的點數（一鍵收下用）；不夠就扣到能扣的件數為止。 */
+export async function spendMany(storage: StorageAdapter, use: PointUse, n: number): Promise<number> {
+  let paid = 0
+  await updateWalkState(storage, (s) => {
+    paid = Math.min(n, Math.floor(s.points.balance / POINT_COSTS[use]))
+    return paid > 0 ? { ...s, points: { ...s.points, balance: s.points.balance - paid * POINT_COSTS[use] } } : s
+  })
+  return paid
 }
 
 /** 後面的步驟失敗了，把點數退回去。 */
@@ -174,4 +184,32 @@ export async function rewardWalkBattle(
 /** 測試版用：直接加點數，會照常播入帳動畫。 */
 export async function addTestPoints(storage: StorageAdapter, amount: number): Promise<void> {
   await updateWalkState(storage, (s) => ({ ...s, points: earnPoints(s.points, amount) }))
+}
+
+/** 拿掉符合條件的物品並照件數發補償點數（照常播入帳動畫）。 */
+async function removeForPoints(
+  storage: StorageAdapter,
+  fn: (c: WalkCollection) => { col: WalkCollection; removed: WalkItem[] }
+): Promise<WalkCollection> {
+  let refund = 0
+  const col = await updateCollection(storage, (c) => {
+    const r = fn(c)
+    refund = r.removed.reduce((sum, i) => sum + discardRefund(i), 0)
+    return r.col
+  })
+  if (refund > 0) await updateWalkState(storage, (s) => ({ ...s, points: earnPoints(s.points, refund) }))
+  return col
+}
+
+/** 丟掉一件物品：開過的 300、沒開的 100。物品已經不在就不發。 */
+export function discardForPoints(storage: StorageAdapter, id: string): Promise<WalkCollection> {
+  return removeForPoints(storage, (c) => ({ col: discardItem(c, id), removed: c.items.filter((i) => i.id === id) }))
+}
+
+/** 換地圖：沒開的箱子清掉，每個照丟掉的價格補償。 */
+export function switchMapForPoints(storage: StorageAdapter, map: JourneyMapId | undefined): Promise<WalkCollection> {
+  return removeForPoints(storage, (c) => ({
+    col: { ...c, map, items: c.items.filter((i) => i.status !== 'unopened') },
+    removed: c.items.filter((i) => i.status === 'unopened')
+  }))
 }

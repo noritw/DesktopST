@@ -50,6 +50,32 @@ public class ReminderScheduler {
     }
   }
 
+  /**
+   * 響過之後的收尾：重複型就排下一輪（跳過已經錯過的），其餘刪掉紀錄。
+   * 一律用原本的排定時刻往後推，不用「現在＋間隔」，才不會每天累積晚 15 秒。
+   */
+  public static void afterFired(Context context, String id) {
+    ReminderAlarmStore store = new ReminderAlarmStore(context);
+    ReminderAlarmStore.Entry e = store.get(id);
+    if (e == null) return;
+    if (e.repeatEveryMs <= 0) {
+      store.remove(id);
+      return;
+    }
+    rollForward(e, System.currentTimeMillis());
+    store.put(e);
+    schedule(context, e);
+  }
+
+  /** 把重複型鬧鐘推到現在之後的下一輪。 */
+  public static void rollForward(ReminderAlarmStore.Entry e, long now) {
+    long grace = Math.max(0, e.triggerAtMs - e.occurrenceAtMs);
+    long occ = e.occurrenceAtMs;
+    while (occ + grace <= now) occ += e.repeatEveryMs;
+    e.occurrenceAtMs = occ;
+    e.triggerAtMs = occ + grace;
+  }
+
   public static void cancel(Context context, String reminderId) {
     AlarmManager am = context.getSystemService(AlarmManager.class);
     if (am != null) am.cancel(pendingIntent(context, reminderId));

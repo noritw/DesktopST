@@ -66,7 +66,8 @@ export async function runHeadlessReminder(): Promise<void> {
     const outcome = await session.runReminderHeadless(
       params.reminderId,
       params.screenOn,
-      params.occurrenceAtMs
+      params.occurrenceAtMs,
+      params.nativeSteps
     )
     await flushUsage()
     done(outcome)

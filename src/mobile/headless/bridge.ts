@@ -42,6 +42,8 @@ export function headlessReminderParams(): {
   screenOn: boolean
   /** 這一次原本預定的觸發時刻；0＝原生沒帶（舊鬧鐘），不做防重複比對 */
   occurrenceAtMs: number
+  /** 陪伴同行晚安結算：原生先讀好的今日步數；沒帶＝讀不到 */
+  nativeSteps?: number
 } | null {
   if (typeof window === 'undefined') return null
   const p = new URLSearchParams(window.location.search)
@@ -51,7 +53,8 @@ export function headlessReminderParams(): {
   return {
     reminderId,
     screenOn: p.get('screenOn') !== '0',
-    occurrenceAtMs: Number(p.get('occurrenceAt') ?? 0) || 0
+    occurrenceAtMs: Number(p.get('occurrenceAt') ?? 0) || 0,
+    nativeSteps: p.has('nativeSteps') && Number(p.get('nativeSteps')) >= 0 ? Number(p.get('nativeSteps')) : undefined
   }
 }
 

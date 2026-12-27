@@ -43,6 +43,12 @@ public class ReminderAlarmStore {
     public String wakeMode;
     /** "skip" 或 "notify_on_unlock" */
     public String inactiveBehavior;
+    /**
+     * 大於 0＝原生自己每隔這麼久重排（陪伴同行早晚通知，一天一次）。
+     * 一般提醒是 0：響完就刪，下一輪由 JS 在前景重排——但早晚通知的重點
+     * 就是使用者不開 App，等 JS 重排的話第二天就不會響了。
+     */
+    public long repeatEveryMs;
 
     JSONObject toJson() throws JSONException {
       JSONObject o = new JSONObject();
@@ -53,6 +59,7 @@ public class ReminderAlarmStore {
       o.put("body", body == null ? "" : body);
       o.put("wakeMode", wakeMode == null ? "always" : wakeMode);
       o.put("inactiveBehavior", inactiveBehavior == null ? "skip" : inactiveBehavior);
+      o.put("repeatEveryMs", repeatEveryMs);
       return o;
     }
 
@@ -65,6 +72,7 @@ public class ReminderAlarmStore {
       e.body = o.optString("body");
       e.wakeMode = o.optString("wakeMode", "always");
       e.inactiveBehavior = o.optString("inactiveBehavior", "skip");
+      e.repeatEveryMs = o.optLong("repeatEveryMs", 0L);
       return e;
     }
   }

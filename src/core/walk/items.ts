@@ -221,6 +221,10 @@ export interface WalkItem extends ItemDrop {
   fortune?: ItemUse
   /** 上次過招出場的時間；之後休息 24 小時（`battle.ts`） */
   lastBattleAt?: number
+  /** 一鍵收下時沒寫故事；點開那件才請角色補（`batch.ts`） */
+  storyPending?: boolean
+  /** 久沒開時合成的回歸禮包，裝了幾個箱子 */
+  bundle?: number
 }
 
 export const ITEM_SORTS = {
@@ -348,7 +352,9 @@ export function normalizeCollection(raw: unknown): WalkCollection {
       omen: str(r.omen),
       // 試玩期曾可用三次、存成 uses 陣列，取最後一句
       fortune: normalizeUse(r.fortune) ?? (Array.isArray(r.uses) ? normalizeUse(r.uses.at(-1)) : undefined),
-      lastBattleAt: num(r.lastBattleAt) || undefined
+      lastBattleAt: num(r.lastBattleAt) || undefined,
+      ...(r.storyPending === true && name ? { storyPending: true } : {}),
+      ...(num(r.bundle) > 1 ? { bundle: Math.floor(num(r.bundle)) } : {})
     })
   }
   const discovered: Record<string, number> = {}

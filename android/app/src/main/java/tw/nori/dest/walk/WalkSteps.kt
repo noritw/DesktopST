@@ -10,6 +10,8 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /**
  * 讀步數，外掛與小工具共用（`docs/walk-together-design.md` §3）。
@@ -69,5 +71,21 @@ object WalkSteps {
             )
         )
         return result[StepsRecord.COUNT_TOTAL]
+    }
+
+    /**
+     * 給 Java（陪伴同行晚安通知的前景服務）用：同步讀今天的步數。
+     * **會卡住呼叫的執行緒，不可以在主執行緒呼叫。**
+     * 沒權限、讀不到、逾時一律回 -1，不可以當成 0 步。
+     */
+    @JvmStatic
+    fun readTodayBlocking(context: Context): Long = try {
+        runBlocking {
+            withTimeout(8_000) {
+                if (status(context).state != OK) -1L else readDay(context, LocalDate.now()) ?: 0L
+            }
+        }
+    } catch (_: Exception) {
+        -1L
     }
 }

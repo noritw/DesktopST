@@ -240,6 +240,43 @@ interface WalkState {
 - 「三隻都說話」是後續選項，費用會乘上人數。
 - 失敗就安靜略過，不要用快取的提醒離線台詞代替。
 
+### 7.4 早晚定時通知（owner 2026-11-30 拍板）
+
+**為什麼要做**：不跳通知就不會去開 App，§7.1「開 App 才回應」碰不到這種使用者。
+
+| 項目 | 早安 | 晚安結算 |
+|---|---|---|
+| 預設時間 | 08:00 | 22:00 |
+| 內容 | 今天天氣＋適不適合出門 | 今日步數、今天找到的寶物＋一兩句閒聊 |
+| 開關／時間 | 各自獨立，使用者可改（起床、就寢時間因人而異） | 同左 |
+
+- **只在陪伴同行開啟時才有**；兩則通知預設開。
+- **早安開啟時，今日初次問候自動不講**（不是刪掉設定，關掉早安或陪伴同行就恢復）。
+  天氣／地震事件發話不受影響，那是突發事件。
+- **排程**：沿用獨立版提醒的 AlarmManager＋headless WebView 生成台詞，
+  App 劃掉也會響；通知 channel 用 importance 4（`CLAUDE.md` §5）。
+  設定在本機、不進 S2 同步（跟提醒的 `wakeMode` 一樣屬於裝置本地）。
+- **§7.2「headless 不觸發散步」的例外**：這兩則是使用者自己打開開關的定時發話，
+  可以在 headless 生成。§7.1 開 App 自動發話的路徑仍然不准走 headless。
+- **晚安讀步數**：生成前先在背景讀一次 Health Connect（需要 §11 #3 的背景權限）；
+  讀不到就用最後一次同步的數字，並在 prompt 標「可能不完整」，不要硬說成 0。
+- **晚安講過的步數算已講**：成功後扣掉 `pendingSteps`，隔天開 App 不再重講同一段路。
+- **天氣**照 §8：只給狀況與氣溫、不給縣市；只有預報時標「預報」。
+- **失敗**：照 §7.3 安靜略過、不發空通知；但當天的時間點過了就算過了，不補發。
+- 時間顯示走 `toLocaleTimeString()`（`CLAUDE.md` §5）。
+
+**落地筆記（2026-11-30 實作，真機待驗）**
+- 邏輯：`core/walk/notify.ts`（時間、今日寶物、prompt）、`mobile/runtime/walkNotify.ts`（排程與生成）；
+  設定在 `WalkSettings.morningNotify／eveningNotify`，防重講用 `WalkState.notifiedDay`。
+- 借用提醒的原生鬧鐘，id 固定 `walk-morning`／`walk-evening`；`runReminderHeadless` 看到這兩個 id 就改走陪伴同行。
+- ⚠️ 原生鬧鐘原本**響一次就刪**、下一輪等 JS 在前景重排——每天的通知不能這樣，否則不開 App 第二天就不響。
+  `ReminderAlarmStore.Entry.repeatEveryMs` > 0 的由原生自己往後推（`ReminderScheduler.afterFired／rollForward`，開機也會推），
+  `cancelAll` 跳過它們（提醒整批重排時不會清掉）。
+- headless WebView 沒有 Health Connect 外掛：晚安由 `ReminderForegroundService` 先在背景執行緒讀今天步數
+  （`WalkSteps.readTodayBlocking`），放進網址 `nativeSteps`；讀不到就用 App 上次同步的數字並標「可能不完整」。
+- App 活著時 JS 計時器準點先講、發通知，再把原生鬧鐘推到明天；原生晚 15 秒，兩條不會重講。
+- 排定時刻過了 2 小時以上才輪到（手機睡死）就不講。
+
 ## 8. 給模型的內容
 
 ```text
@@ -312,7 +349,8 @@ interface WalkState {
 - 重複讀取不重複記帳；資料晚到會補、變少不倒扣；跨日、跨多日、首次啟用。
 - 三隻同行各得全額，換對話後只記給新成員。
 - 生成失敗不扣 `pendingSteps`；生成中新增的步數不遺失。
-- 一次 resume 只講一則；headless 不觸發散步。
+- 一次 resume 只講一則；headless 不觸發散步（§7.4 早晚通知除外）。
+- 早安開啟時今日問候不講，關掉就恢復；晚安成功才扣 `pendingSteps`。
 - prompt 不含縣市名、身高。
 - 步幅取用順序；沒填身高仍可換算；超出範圍的身高不採用。
 
